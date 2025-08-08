@@ -4,66 +4,111 @@ import scala.compiletime.ops.string.*
 import scala.compiletime.ops.int.S
 import NamedTuple.AnyNamedTuple
 import NamedTuple.NamedTuple
-
-def routes(body: => Unit) = ()
+import ParamParsers.ParamsOf
+import scala.util.chaining.*
+import java.net.URI
 
 object http:
-  class Response[R](val value: R)
-
-  class GetBuilder(tracked val ctx: Ctx):
-    infix def in[R](body: ctx.type ?=> R): Response[R] =
-      Response(body(using ctx))
+  infix def get(pattern: String): GetBuilder(Ctx(pattern)) = GetBuilder(Ctx(pattern))
 
   class Ctx(tracked val pattern: String) extends Selectable:
     type Fields = ParamsOf[pattern.type]
-    def selectDynamic(name: String): Any = ???
+    def selectDynamic(name: String)(using RawParams): Any =
+      summon[RawParams].raw.get(name)
 
-  class Params(tracked val ctx: Ctx) extends Selectable:
-    type Fields = ctx.Fields
-    def selectDynamic(name: String): Any = ???
+  class GetBuilder(tracked val ctx: Ctx):
+    infix def in[R](body: (ctx.type, RawParams) ?=> R)(using RoutesBuilder): ExchangeBuilder[R] =
+      ExchangeBuilder("GET", ctx, body).tap(summon[RoutesBuilder].register(_))
 
-  infix def get(pattern: String): GetBuilder(Ctx(pattern)) = GetBuilder(Ctx(pattern))
+  def params(using ctx: Ctx): ctx.type = ctx
 
-  def params(using ctx: Ctx): Params(ctx) = Params(ctx)
+  def routes(body: RoutesBuilder ?=> Unit): RoutesBuilder =
+    val builder = RoutesBuilder()
+    body(using builder)
+    builder
 
-type ParamsOf[P <: String] = Spread[CollectParamNamesFrom[P, 0, Length[P]]]
+  class RoutesBuilder:
+    private val _routes = scala.collection.mutable.ListBuffer.empty[ExchangeBuilder[?]]
+    def register[R](exchange: ExchangeBuilder[R]): Unit =
+      _routes += exchange
 
-// Helper boolean: whether index I is at end of string Str
-type AtEnd[I <: Int, Len <: Int] = scala.compiletime.ops.any.==[I, Len]
+  // stubbed, it should use the ctx pattern to match against incoming requests
+  class ExchangeBuilder[R](val method: String, val ctx: Ctx, val body: (ctx.type, RawParams) ?=> R):
+    export ctx.pattern
+    def matches(uri: URI): Option[RawParams] = ???
+    def eval(uri: URI): Option[R] = matches(uri).map: rawParams =>
+      body(using ctx, rawParams)
 
-// Find next occurrence of character C in Str, starting at index I (or Length[Str] if none)
-type FindCharFrom[C <: Char, Str <: String, I <: Int, Len <: Int] <: Int = AtEnd[I, Len] match
-  case true  => Len
-  case false => CharAt[Str, I] match
-    case C => I
-    case _ => FindCharFrom[C, Str, S[I], Len]
+  // would be provided at runtime by parsing the real request URI and query string
+  class RawParams(val raw: Map[String, Any])
 
-// Helpers for parameter name slicing
-private type NextColon[Str <: String, I <: Int, Len <: Int] = FindCharFrom[':', Str, I, Len]
-private type NameEnd[Str <: String, Colon <: Int, Len <: Int]  = FindCharFrom['/', Str, S[Colon], Len]
+object ParamParsers:
+  import Result.{Res, Err}
+  import ParseState.{PathPart, QueryPart}
+  import Name.{Path, Query}
 
-type CollectParamNamesFrom[Str <: String, I <: Int, Len <: Int] <: Tuple = Res[NextColon[Str, I, Len]] match
-  case Res[Len] => EmptyTuple
-  case Res[colon] => Res[NameEnd[Str, colon, Len]] match
-    case Res[end] => Substring[Str, S[colon], end] *: CollectParamNamesFrom[Str, end, Len]
+  type ParamsOf[P <: String] =
+    Spread[Traverse[P, PathPart, 0, Length[P], EmptyTuple]]
 
-case class Res[T]()
+  enum Result:
+    case End()
+    case Res[T]()
+    case Err[E]()
 
-// Build a tuple of String types with the same arity as Names
-type TypesOf[Names <: Tuple] = Tuple.Map[Names, [X] =>> String]
-type Spread[Names <: Tuple] = NamedTuple[Names, TypesOf[Names]]
+  enum Name:
+    case Path[T <: String]()
+    case Query[T <: String]()
+
+  enum ParseState:
+    case PathPart()
+    case QueryPart()
+
+  // Helper boolean: whether index I is at end of string Str
+  type AtEnd[I <: Int, Len <: Int] = scala.compiletime.ops.any.==[I, Len]
+
+  // Find next occurrence of character C in Str, starting at index I (or Length[Str] if none)
+  type FindCharFrom[C <: Char, Str <: String, I <: Int, Len <: Int] <: Result = AtEnd[I, Len] match
+    case true  => Res[Len]
+    case false => CharAt[Str, I] match
+      case '?' => Err[I]
+      case C => Res[I]
+      case _ => FindCharFrom[C, Str, S[I], Len]
+
+  // Helpers for parameter name slicing
+  private type NextColon[Str <: String, I <: Int, Len <: Int] = FindCharFrom[':', Str, I, Len]
+  private type NameEnd[Str <: String, Start <: Int, Len <: Int]  = FindCharFrom['/', Str, Start, Len]
+  private type NameQEnd[Str <: String, Start <: Int, Len <: Int]  = FindCharFrom['&', Str, Start, Len]
+
+  type Traverse[Str <: String, State <: ParseState, I <: Int, Len <: Int, Acc <: Tuple] <: Tuple =
+    (State, NextColon[Str, I, Len]) match
+      case (_, Res[Len]) => Acc // will be reverse order
+      case (PathPart, Err[q]) => Traverse[Str, QueryPart, S[q], Len, Acc]
+      case (PathPart, Res[c]) => NameEnd[Str, S[c], Len] match
+        case Res[e] => Traverse[Str, PathPart, e, Len, Path[Substring[Str, S[c], e]] *: Acc]
+        case Err[q] => Traverse[Str, QueryPart, S[q], Len, Path[Substring[Str, S[c], q]] *: Acc]
+      case (QueryPart, Res[c]) => NameQEnd[Str, S[c], Len] match
+        case Res[e] => Traverse[Str, QueryPart, e, Len, Query[Substring[Str, S[c], e]] *: Acc]
+
+  // Build a tuple of String types with the same arity as Names
+  type TypesOf[Names <: Tuple] = Tuple.Map[Names, [X] =>> X match {
+    case Path[?] => String
+    case Query[?] => Seq[String]
+  }]
+  type NamesOf[Names <: Tuple] = Tuple.Map[Names, [X] =>> X match {
+    case Path[t] => t
+    case Query[t] => t
+  }]
+  type Spread[Names <: Tuple] = NamedTuple[NamesOf[Names], TypesOf[Names]]
+end ParamParsers
 
 @main
 def testMatch =
   import http.*
-
-  class Foo(tracked val pattern: String):
-    type Fields = pattern.type // e.g. Fields on a Selectable
 
   routes:
     http get "/hello/:name" in:
       s"Hello ${params.name}!"
     http get "/foo/:a/bar/:g" in:
       s"Hello ${params.a}! You said: ${params.g}!"
-    http get "/hello/:name" in: (ctx: http.Ctx("/hello/:name")) ?=>
-      s"Hello ${params(using ctx).name}!"
+    http get "/posts/:id?:title&:author" in:
+      s"Post ${params.id} with query title=${params.title}&author=${params.author}!"
