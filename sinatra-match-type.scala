@@ -78,7 +78,7 @@ object ParamParsers:
 
   type Traverse[Str <: String, State <: ParseState, I <: Int, Len <: Int, Acc <: Tuple] <: Tuple =
     (State, NextColon[Str, I, Len]) match
-      case (_, Res[Len]) => Acc // will be reverse order
+      case (_, Res[Len]) => Tuple.Reverse[Acc] // same order as the pattern string
       case (PathPart, Err[q]) => Traverse[Str, QueryPart, S[q], Len, Acc]
       case (PathPart, Res[c]) => NameEnd[Str, S[c], Len] match
         case Res[e] => Traverse[Str, PathPart, e, Len, Path[Substring[Str, S[c], e]] *: Acc]
