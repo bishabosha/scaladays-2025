@@ -9,18 +9,19 @@ import scala.util.chaining.*
 import java.net.URI
 
 object http:
-  infix def get(pattern: String): GetBuilder(Ctx(pattern)) = GetBuilder(Ctx(pattern))
+  infix def get(pattern: String): GetBuilder(pattern) = GetBuilder(pattern)
 
-  class Ctx(tracked val pattern: String) extends Selectable:
-    type Fields = ParamsOf[pattern.type]
-    def selectDynamic(name: String)(using RawParams): Any =
-      summon[RawParams].raw.get(name)
+  class GetBuilder(tracked val pattern: String):
+    type Parsed = ParamsOf[pattern.type]
+    infix def in[R](body: Params[Parsed] ?=> R)(using RoutesBuilder): ExchangeBuilder[R] =
+      ExchangeBuilder("GET", pattern, body).tap(summon[RoutesBuilder].register(_))
 
-  class GetBuilder(tracked val ctx: Ctx):
-    infix def in[R](body: (ctx.type, RawParams) ?=> R)(using RoutesBuilder): ExchangeBuilder[R] =
-      ExchangeBuilder("GET", ctx, body).tap(summon[RoutesBuilder].register(_))
+  class Params[T <: AnyNamedTuple](raw: Map[String, Any]) extends Selectable:
+    type Fields = T
+    def selectDynamic(name: String): Any =
+      raw.get(name)
 
-  def params(using ctx: Ctx): ctx.type = ctx
+  def params(using params: Params[?]): params.type = params
 
   def routes(body: RoutesBuilder ?=> Unit): RoutesBuilder =
     val builder = RoutesBuilder()
@@ -33,14 +34,10 @@ object http:
       _routes += exchange
 
   // stubbed, it should use the ctx pattern to match against incoming requests
-  class ExchangeBuilder[R](val method: String, val ctx: Ctx, val body: (ctx.type, RawParams) ?=> R):
-    export ctx.pattern
-    def matches(uri: URI): Option[RawParams] = ???
+  class ExchangeBuilder[R](val method: String, val pattern: String, val body: (Params[ParamsOf[pattern.type]]) ?=> R):
+    def matches(uri: URI): Option[Map[String, Any]] = ??? // inspect the URI and match against the pattern
     def eval(uri: URI): Option[R] = matches(uri).map: rawParams =>
-      body(using ctx, rawParams)
-
-  // would be provided at runtime by parsing the real request URI and query string
-  class RawParams(val raw: Map[String, Any])
+      body(using Params[ParamsOf[pattern.type]](rawParams))
 
 object ParamParsers:
   import Result.{Res, Err}
@@ -100,15 +97,3 @@ object ParamParsers:
   }]
   type Spread[Names <: Tuple] = NamedTuple[NamesOf[Names], TypesOf[Names]]
 end ParamParsers
-
-@main
-def testMatch =
-  import http.*
-
-  routes:
-    http get "/hello/:name" in:
-      s"Hello ${params.name}!"
-    http get "/foo/:a/bar/:g" in:
-      s"Hello ${params.a}! You said: ${params.g}!"
-    http get "/posts/:id?:title&:author" in:
-      s"Post ${params.id} with query title=${params.title}&author=${params.author}!"
