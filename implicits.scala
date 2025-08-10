@@ -30,7 +30,7 @@ object implicits {
 object matchTypes {
   import scala.compiletime.ops.int.<
   object lt {
-    def apply[A <: Int, B <: Int](using A < B =:= true): Unit = ()
+    def apply[A <: Int, B <: Int](using ev: A < B =:= true): ev.type = ev
   }
 
   def test =
