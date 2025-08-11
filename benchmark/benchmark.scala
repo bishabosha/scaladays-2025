@@ -12,13 +12,17 @@ import org.openjdk.jmh.annotations.Warmup
 
 import java.util.concurrent.TimeUnit
 
+def dir = os.Path(sourcecode.File()) / os.up
+
 object Benchmarks {
   @State(Scope.Benchmark)
   class ConcreteSetup extends SetupClasspath(
     sys.props("java.class.path"),
     Map(
-      "implicits"   -> Seq(os.pwd / "resources"/"implicits.scala"),
-      "match-types" -> Seq(os.pwd / "resources"/"match-types.scala")
+      "implicits"   -> Seq(dir / "resources" / "implicits.scala"),
+      "match-types" -> Seq(dir / "resources" / "match-types.scala"),
+      "implicits-small"   -> Seq(dir / "resources" / "implicits-small.scala"),
+      "match-types-small" -> Seq(dir / "resources" / "match-types-small.scala")
     )
   )
 }
@@ -34,7 +38,15 @@ class Benchmarks {
     state.Compiler.run("implicits")
   }
   @Benchmark
+  def oldImplicitsSmall(state: Benchmarks.ConcreteSetup): Unit = {
+    state.Compiler.run("implicits-small")
+  }
+  @Benchmark
   def newMatchTypes(state: Benchmarks.ConcreteSetup): Unit = {
     state.Compiler.run("match-types")
+  }
+  @Benchmark
+  def newMatchTypesSmall(state: Benchmarks.ConcreteSetup): Unit = {
+    state.Compiler.run("match-types-small")
   }
 }
