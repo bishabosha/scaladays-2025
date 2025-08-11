@@ -1,3 +1,6 @@
+//> using scala 3.7.2
+//> using dep com.lihaoyi::scalasql-namedtuples:0.1.20
+
 import scalasql.simple.*
 import scalasql.dialects.H2Dialect.*
 import SimpleTable.Record
