@@ -34,19 +34,19 @@ object Benchmarks {
 @Fork(0)
 class Benchmarks {
   @Benchmark
-  def oldImplicits(state: Benchmarks.ConcreteSetup): Unit = {
+  def implicits(state: Benchmarks.ConcreteSetup): Unit = {
     state.Compiler.run("implicits")
   }
   @Benchmark
-  def oldImplicitsSmall(state: Benchmarks.ConcreteSetup): Unit = {
+  def implicitsSmall(state: Benchmarks.ConcreteSetup): Unit = {
     state.Compiler.run("implicits-small")
   }
   @Benchmark
-  def newMatchTypes(state: Benchmarks.ConcreteSetup): Unit = {
+  def matchTypes(state: Benchmarks.ConcreteSetup): Unit = {
     state.Compiler.run("match-types")
   }
   @Benchmark
-  def newMatchTypesSmall(state: Benchmarks.ConcreteSetup): Unit = {
+  def matchTypesSmall(state: Benchmarks.ConcreteSetup): Unit = {
     state.Compiler.run("match-types-small")
   }
 }

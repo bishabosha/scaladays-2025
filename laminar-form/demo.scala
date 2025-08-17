@@ -11,45 +11,36 @@ case class Form(zip: String, city: String)
 
 val formVar = VarLenses(Form("", ""))
 
-def zipField = input(
-  placeholder("12345"),
-  maxLength(5),
-  controlled(
-    value <-- formVar.zip.view,
-    onInput.mapToValue.filter(_.forall(Character.isDigit)) --> formVar.zip.updater
+def zipField = p(
+  label("Zip code: "),
+  input(
+    placeholder("12345"),
+    maxLength(5),
+    controlled(
+      value <-- formVar.zip.view,
+      onInput.mapToValue.filter(_.forall(Character.isDigit)) --> formVar.zip.updater
+    )
   )
 )
 
-def cityField = input(
-  placeholder("San Francisco"),
-  controlled(
-    value <-- formVar.city.view,
-    onInput.mapToValue --> formVar.city.updater
+def cityField = p(
+  label("City: "),
+  input(
+    placeholder("San Francisco"),
+    controlled(
+      value <-- formVar.city.view,
+      onInput.mapToValue --> formVar.city.updater
+    )
   )
 )
+
 
 def page = form(
   onSubmit
     .preventDefault
     .mapTo(formVar.baseVar.now()) --> (form => dom.window.alert(form.toString())),
-  p(
-    label("Zip code: "),
-    zipField,
-    button(
-      tpe := "button",
-      "Set SF zip code",
-      onClick.mapTo("94110") --> formVar.zip.updater
-    )
-  ),
-  p(
-    label("City: "),
-    cityField,
-    button(
-      tpe := "button",
-      "Set SF city",
-      onClick.mapTo("San Francisco") --> formVar.city.updater
-    )
-  ),
+  zipField,
+  cityField,
   p(
     "Your zip code: ",
     text <-- formVar.zip.view
