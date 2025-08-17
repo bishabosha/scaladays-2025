@@ -1,4 +1,6 @@
 import scala.compiletime.ops.int.S
+import refined.*
+import predicates.*
 
 object refined:
   infix opaque type Refined[A, F[_ <: A] <: Boolean] <: A = A
@@ -17,6 +19,11 @@ object predicates:
   import scala.compiletime.ops.int.>=
   import scala.compiletime.ops.int.<=
   import scala.compiletime.ops.string.Length
+
+  inline given [Lim <: Int: ValueOf] => Refined.DynamicTest[String, MaxChars[Lim]](
+    a => (a.length <= valueOf[Lim]).asInstanceOf[MaxChars[Lim][a.type]]
+  )
+
   type Positive[A <: Int] <: Boolean = A match
     case S[?] => true
     case _ => false
@@ -24,21 +31,3 @@ object predicates:
   type Min[Lim <: Int] = [A <: Int] =>> A >= Lim
 
   type MaxChars[Lim <: Int] = [A <: String] =>> Length[A] <= Lim
-
-import refined.*
-import predicates.*
-
-def randString = scala.util.Random.nextString(10)
-
-val one: Int Refined Positive = 1
-val ten: Int Refined Min[10] = 10
-val fail: String Refined MaxChars[10] = "1234567890"
-
-inline given [Lim <: Int: ValueOf] => Refined.DynamicTest[String, MaxChars[Lim]](
-  a => (a.length <= valueOf[Lim]).asInstanceOf[MaxChars[Lim][a.type]]
-)
-
-val maybe: Option[String Refined MaxChars[10]] = Refined.dyn(randString)
-
-// val z: Int Refined Positive = Refined(0) // This will not compile, as expected
-// val n1: Int Refined Positive = Refined(-1) // This will not compile, as expected
