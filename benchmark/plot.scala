@@ -6,10 +6,10 @@ object BenchmarkPlot {
 
   @main def showPlot(): Unit = {
     val data = List(
-      Result("matchTypes",      90004382.060, 2932311.963),
-      Result("matchTypesSmall", 53760537.243,  947304.178),
-      Result("implicits",       870727560.040, 2836508.667),
-      Result("implicitsSmall",  156354774.960, 1231828.365)
+      Result("matchTypes",      79141773.750, 740331.847),
+      Result("matchTypesSmall", 48709989.623,  666858.975),
+      Result("implicits",       923496092.400, 5047578.413),
+      Result("implicitsSmall",  166655253.320, 1480228.366)
     )
 
     // Grouped bar chart: implementation vs size
