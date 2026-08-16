@@ -9,11 +9,14 @@ import scala.util.chaining.*
 import java.net.URI
 
 object http:
-  infix def get(pattern: String): GetBuilder(pattern) = GetBuilder(pattern)
+
+  object api:
+
+    infix def get(pattern: String): GetBuilder(pattern) = GetBuilder(pattern)
 
   class GetBuilder(tracked val pattern: String):
     type Parsed = ParamsOf[pattern.type]
-    infix def in[R](body: Params[Parsed] ?=> R)(using RoutesBuilder): ExchangeBuilder[R] =
+    infix def apply[R](body: Params[Parsed] ?=> R)(using RoutesBuilder): ExchangeBuilder[R] =
       ExchangeBuilder("GET", pattern, body).tap(summon[RoutesBuilder].register(_))
 
   class Params[T <: AnyNamedTuple](raw: Map[String, Any]) extends Selectable:

@@ -1,11 +1,12 @@
 import http.*
+import http.api.*
 
 @main
 def sinatra =
   routes:
-    http get "/hello/:name" in:
+    get("/hello/:name"):
       s"Hello ${params.name}!"
-    http get "/foo/:a/bar/:g" in:
+    get("/foo/:a/bar/:g"):
       s"Hello ${params.a}! You said: ${params.g}!"
-    http get "/posts/:id?:title&:author" in:
+    get("/posts/:id?:title&:author"):
       s"Post ${params.id} with query title=${params.title}&author=${params.author}!"
